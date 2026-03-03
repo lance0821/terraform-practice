@@ -1,0 +1,6 @@
+name,direction,protocol,cidr_block,port
+edge-https-public,in,tcp,0.0.0.0/0,443
+edge-admin-vpn,in,tcp,corp-vpn,8443
+edge-health-monitor,in,tcp,monitoring,443
+edge-to-payments,out,tcp,payments-api,8080
+edge-to-orders,out,tcp,orders-api,8080

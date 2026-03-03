@@ -49,17 +49,16 @@ TF_PLUGIN_CACHE_DIR=.terraform.d/plugin-cache terraform -chdir=${TF_DIR} init -i
 
 [tasks."tf:plan"]
 description = "Plan (saves to tfplan)"
-depends     = ["tf:init"]
 run         = "terraform -chdir=${TF_DIR} plan -input=false -out=tfplan"
 
 [tasks."tf:apply"]
 description = "Apply saved plan"
-depends     = ["tf:plan"]
+
 run         = "terraform -chdir=${TF_DIR} apply -input=false tfplan"
 
 [tasks."tf:destroy"]
 description = "Destroy infrastructure"
-depends     = ["tf:init"]
+
 run         = "terraform -chdir=${TF_DIR} destroy -input=false"
 
 [tasks."tf:fmt"]

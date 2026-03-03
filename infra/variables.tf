@@ -37,3 +37,10 @@ variable "extra_tags" {
     error_message = "extra_tags placeholders are not allowed: set Owner and Team to real values (not \"Owner\"/\"Team\")."
   }
 }
+
+variable "vpc_id" {
+  type        = string
+  description = "Optional VPC ID for migration security groups. If null, default VPC is used."
+  default     = null
+  nullable    = true
+}

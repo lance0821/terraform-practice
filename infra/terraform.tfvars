@@ -1,6 +1,6 @@
-project_name = "terraform-template"
-environment  = "template"
+project_name = "terraform-practice"
+environment  = "dev"
 extra_tags = {
-  Owner = "Owner"
-  Team  = "Team"
+  Owner = "Lance Lewandowski"
+  Team  = "DevOps"
 }

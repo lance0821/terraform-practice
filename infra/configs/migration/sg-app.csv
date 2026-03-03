@@ -1,0 +1,7 @@
+name,direction,protocol,cidr_block,port
+app-from-edge,in,tcp,edge-gateway,8080
+app-from-edge,in,tcp,edge-gateway,8443
+app-from-bastion,in,tcp,bastion,22
+app-to-db,out,tcp,payments-db,5432
+app-to-monitoring,out,tcp,monitoring,4317-4318
+app-to-monitoring,out,tcp,monitoring,9090
