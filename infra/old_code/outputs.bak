@@ -1,0 +1,58 @@
+/*
+Outputs for learning + operations
+--------------------------------
+These outputs intentionally expose intermediate data shapes to help validate
+CSV ingestion and transformation steps.
+
+TODO (simplification):
+- Once module extraction is complete, keep only operational outputs and remove
+  large debug outputs (`csv_data`, `domain_sg`, etc.) to reduce plan noise.
+*/
+
+output "csv_data" {
+  # Expected shape: map(domain => list(csv row objects)).
+  value = local.domain_csv_data
+}
+
+/*
+Legacy root SG debug outputs (commented for Phase 5 migration reference)
+-------------------------------------------------------------------------
+These depended on now-commented root SG locals and are replaced by module
+outputs and summary outputs below.
+
+output "ingress_rules" {
+  # Expected shape: map(canonical_rule_key => normalized ingress rule).
+  value = local.ingress_rules
+}
+
+output "egress_rules" {
+  # Expected shape: map(canonical_rule_key => normalized egress rule).
+  value = local.egress_rules
+}
+
+output "domain_sg" {
+  # Expected shape: map(domain => map(composite_rule_key => normalized rule)).
+  value = local.domain_sg
+}
+*/
+
+output "migration_sg_ids_by_domain" {
+  description = "Security group IDs keyed by domain"
+  value = {
+    for domain, migration in module.migration_sg : domain => migration.security_group_id
+  }
+}
+
+output "migration_ingress_count_by_domain" {
+  description = "Ingress rule count per domain"
+  value = {
+    for domain, migration in module.migration_sg : domain => migration.ingress_count
+  }
+}
+
+output "migration_egress_count_by_domain" {
+  description = "Egress rule count per domain"
+  value = {
+    for domain, migration in module.migration_sg : domain => migration.egress_count
+  }
+}

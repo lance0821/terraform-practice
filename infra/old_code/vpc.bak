@@ -1,0 +1,124 @@
+/*
+Baseline network for migration resources
+----------------------------------------
+Why this exists:
+- Your account may not have a default VPC.
+- Migration SG/rule resources need a deterministic VPC target.
+
+What gets created:
+- 1 VPC
+- 1 Internet Gateway
+- 2 public subnets in distinct AZs
+- 1 public route table + associations
+*/
+
+data "aws_availability_zones" "available" {
+  state = "available"
+}
+
+locals {
+  # Shared naming and tag strategy used by network + SG resources.
+  vpc_name = "${var.project_name}-${var.environment}-vpc"
+
+  common_tags = merge(
+    {
+      Project     = var.project_name
+      Environment = var.environment
+      ManagedBy   = "terraform"
+    },
+    var.extra_tags
+  )
+}
+
+resource "aws_vpc" "project" {
+  # Single /16 VPC for this workshop project.
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+
+  tags = merge(
+    local.common_tags,
+    {
+      Name = local.vpc_name
+    }
+  )
+}
+
+resource "aws_internet_gateway" "project" {
+  vpc_id = aws_vpc.project.id
+
+  tags = merge(
+    local.common_tags,
+    {
+      Name = "${local.vpc_name}-igw"
+    }
+  )
+}
+
+resource "aws_subnet" "public_a" {
+  # Public subnet in first AZ.
+  vpc_id                  = aws_vpc.project.id
+  cidr_block              = "10.0.0.0/24"
+  availability_zone       = data.aws_availability_zones.available.names[0]
+  map_public_ip_on_launch = true
+
+  tags = merge(
+    local.common_tags,
+    {
+      Name = "${local.vpc_name}-public-a"
+      Tier = "public"
+    }
+  )
+}
+
+resource "aws_subnet" "public_b" {
+  # Public subnet in second AZ.
+  vpc_id                  = aws_vpc.project.id
+  cidr_block              = "10.0.1.0/24"
+  availability_zone       = data.aws_availability_zones.available.names[1]
+  map_public_ip_on_launch = true
+
+  tags = merge(
+    local.common_tags,
+    {
+      Name = "${local.vpc_name}-public-b"
+      Tier = "public"
+    }
+  )
+}
+
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.project.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.project.id
+  }
+
+  tags = merge(
+    local.common_tags,
+    {
+      Name = "${local.vpc_name}-public-rt"
+    }
+  )
+}
+
+resource "aws_route_table_association" "public_a" {
+  subnet_id      = aws_subnet.public_a.id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_route_table_association" "public_b" {
+  subnet_id      = aws_subnet.public_b.id
+  route_table_id = aws_route_table.public.id
+}
+
+output "vpc_id" {
+  description = "VPC ID for project resources"
+  value       = aws_vpc.project.id
+}
+
+output "public_subnet_ids" {
+  description = "Public subnet IDs"
+  value       = [aws_subnet.public_a.id, aws_subnet.public_b.id]
+}

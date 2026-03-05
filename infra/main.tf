@@ -1,57 +1,69 @@
-data "aws_caller_identity" "current" {}
-
-resource "aws_vpc" "migration" {
-	cidr_block           = "10.200.0.0/16"
-	enable_dns_support   = true
-	enable_dns_hostnames = true
-
-	tags = merge(local.tags, {
-		Name = "${var.project_name}-${var.environment}-migration-vpc"
-	})
+# Create a VPC
+resource "aws_vpc" "lab_vpc" {
+  cidr_block = "10.0.0.0/16"
 }
 
-locals {
-	migration_vpc_id = var.vpc_id != null ? var.vpc_id : aws_vpc.migration.id
+resource "aws_security_group" "lab_sg" {
+  count       = var.enable_migration_stack ? 1 : 0
+  name        = "${var.project_name}-${var.environment}-migration-sg"
+  description = "Test security group for this lab"
+  vpc_id      = aws_vpc.lab_vpc.id
+
+  tags = merge(
+    {
+      Name          = "${var.project_name}-${var.environment}-migration-sg"
+      Project       = var.project_name
+      Environment   = var.environment
+      Owner         = var.owner
+      Team          = var.team
+      MigrationWave = var.migration_wave
+      Migration     = "true"
+      ManagedBy     = "Terraform"
+    },
+    var.extra_tags
+  )
 }
 
-check "resolved_named_targets" {
-	assert {
-		condition     = length(local.unresolved_cidr_targets) == 0
-		error_message = "Unresolved non-CIDR targets in migration CSVs: ${join(", ", local.unresolved_cidr_targets)}. Add them to configs/migration/targets.json or use CIDR notation directly."
-	}
+check "resolved_cidr_targets" {
+  assert {
+    condition = !var.enable_migration_stack || alltrue(flatten([
+      for domain, domain_rules in local.all_rules : [
+        for idx, _ in domain_rules : local.rule_has_valid_cidr[domain][idx]
+      ]
+    ]))
+    error_message = "Unresolved cidr_block target(s) found. Must be valid CIDR or key in targets.json."
+  }
 }
 
-resource "aws_security_group" "migration" {
-	for_each = local.migration_csv_files
-
-	name_prefix = "${var.project_name}-${var.environment}-${each.key}-"
-	description = "Migration SG for ${each.key} domain rules"
-	vpc_id      = local.migration_vpc_id
-
-	tags = merge(local.tags, {
-		Name   = "${var.project_name}-${var.environment}-${each.key}"
-		Domain = each.key
-	})
+check "valid_rule_directions" {
+  assert {
+    condition     = !var.enable_migration_stack || length(local.invalid_direction_rule_keys) == 0
+    error_message = "Invalid direction values found (allowed: in, out): ${join(", ", sort(tolist(local.invalid_direction_rule_keys)))}"
+  }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "migration" {
-	for_each = local.migration_ingress_rules
-
-	security_group_id = aws_security_group.migration[each.value.domain].id
-	description       = each.value.name
-	cidr_ipv4         = each.value.cidr_resolved
-	ip_protocol       = lower(each.value.protocol)
-	from_port         = lower(each.value.protocol) == "-1" ? null : each.value.from_port
-	to_port           = lower(each.value.protocol) == "-1" ? null : each.value.to_port
+check "valid_rule_ports" {
+  assert {
+    condition     = !var.enable_migration_stack || length(local.invalid_port_rule_keys) == 0
+    error_message = "Invalid port syntax/range found: ${join(", ", sort(tolist(local.invalid_port_rule_keys)))}"
+  }
 }
 
-resource "aws_vpc_security_group_egress_rule" "migration" {
-	for_each = local.migration_egress_rules
+resource "aws_vpc_security_group_ingress_rule" "allow_tls_ipv4" {
+  security_group_id = aws_security_group.lab_sg[0].id
+  for_each          = var.enable_migration_stack ? local.flat_ingress_rules : {}
+  cidr_ipv4         = each.value.cidr_block
+  from_port         = each.value.from_port
+  ip_protocol       = each.value.protocol
+  to_port           = each.value.to_port
 
-	security_group_id = aws_security_group.migration[each.value.domain].id
-	description       = each.value.name
-	cidr_ipv4         = each.value.cidr_resolved
-	ip_protocol       = lower(each.value.protocol)
-	from_port         = lower(each.value.protocol) == "-1" ? null : each.value.from_port
-	to_port           = lower(each.value.protocol) == "-1" ? null : each.value.to_port
+}
+
+resource "aws_vpc_security_group_egress_rule" "allow_tls_ipv4" {
+  security_group_id = aws_security_group.lab_sg[0].id
+  for_each          = var.enable_migration_stack ? local.flat_egress_rules : {}
+  cidr_ipv4         = each.value.cidr_block
+  from_port         = each.value.from_port
+  ip_protocol       = each.value.protocol
+  to_port           = each.value.to_port
 }

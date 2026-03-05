@@ -1,0 +1,69 @@
+/*
+Migration rule data model (why this file exists)
+-----------------------------------------------
+This file converts CSV rule exports into validated, provider-ready objects
+that can drive Terraform resources with for_each.
+
+Why we implemented it this way:
+- CSV is the source of truth from migration spreadsheets.
+- JSON target map resolves named destinations to CIDRs.
+- Stable map keys avoid collisions when rule names repeat.
+- Validation collections let `check` blocks fail early before resource creation.
+
+Expected local outputs (high-level):
+- local.csv_files                 : map(domain => csv file path)
+- local.domain_csv_data           : map(domain => list(row objects from csvdecode))
+- local.target_json_data          : map(name => cidr)
+- local.all_rules                 : map(canonical_rule_key => normalized rule object)
+- local.domain_sg                 : map(domain => map(rule_key => normalized rule object)) (derived view)
+- local.ingress_rules             : map(canonical_rule_key => rule where direction=in)
+- local.egress_rules              : map(canonical_rule_key => rule where direction=out)
+- local.flat_ingress_rules        : map(canonical_rule_key => valid ingress rule)
+- local.flat_egress_rules         : map(canonical_rule_key => valid egress rule)
+- local.invalid_*_rule_keys       : set(rule identifiers that fail validation)
+*/
+
+locals {
+  # Domain -> CSV path registry used to scale from one SG CSV to many.
+  csv_files = {
+    edge = "${path.module}/configs/migration/sg-edge.csv"
+    app  = "${path.module}/configs/migration/sg-app.csv"
+    data = "${path.module}/configs/migration/sg-data.csv"
+  }
+
+  # Expected shape:
+  # {
+  #   edge = [
+  #     { name = "edge-https-public", direction = "in", protocol = "tcp", cidr_block = "0.0.0.0/0", port = "443" },
+  #     ...
+  #   ],
+  #   app = [...],
+  #   data = [...]
+  # }
+  domain_csv_data = { for domain, csv_path in local.csv_files : domain => csvdecode(file(csv_path)) }
+
+  # Name -> CIDR mapping for Phase 2 resolution.
+  # Example: "corp-vpn" => "203.0.113.10/32"
+  target_json_data = jsondecode(file("${path.module}/configs/migration/targets.json"))
+
+  /*
+  Legacy root SG transformation locals (commented for Phase 5 migration reference)
+  -------------------------------------------------------------------------------
+  Module migration-sg now owns rule shaping, validation, and SG/rule resources.
+  Keeping this block commented temporarily so migration steps remain visible.
+
+  raw_rules = ...
+  all_rules = ...
+  domain_sg = ...
+  ingress_rules = ...
+  egress_rules = ...
+  rule_has_valid_cidr = ...
+  rule_has_valid_port_range = ...
+  flat_ingress_rules = ...
+  flat_egress_rules = ...
+  invalid_direction_rule_keys = ...
+  invalid_cidr_rule_keys = ...
+  invalid_port_rule_keys = ...
+  validation_errors = ...
+  */
+}

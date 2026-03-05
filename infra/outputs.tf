@@ -1,15 +1,23 @@
-output "account_id" {
-  description = "AWS account ID of the current caller."
-  value       = data.aws_caller_identity.current.account_id
+# output "csv_data" {
+#   value = local.csv_data
+# }
+
+# output "all_rules" {
+#   value = local.all_rules
+# }
+
+output "ingress_rules" {
+  value = local.flat_ingress_rules
 }
 
-output "migration_security_group_ids" {
-  description = "Security group IDs by migration domain."
-  value       = { for domain, sg in aws_security_group.migration : domain => sg.id }
+output "egress_rules" {
+  value = local.flat_egress_rules
 }
 
-output "migration_rule_counts_by_domain" {
-  description = "Ingress and egress rule counts by migration domain."
-  value       = local.migration_rule_counts_by_domain
-}
+# output "security_groups" {
+#   value = aws_security_group.lab_sg
+# }
 
+# output "flattened_data" {
+#   value = local.all_rules
+# }
