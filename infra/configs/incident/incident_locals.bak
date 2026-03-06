@@ -1,0 +1,75 @@
+locals {
+  incident_tiers = toset(["edge", "app", "data"])
+
+  tags = merge(
+    {
+      Project      = var.project_name
+      Environment  = var.environment
+      ManagedBy    = "Terraform"
+      Scenario     = "incident-containment"
+      IncidentMode = lower(trimspace(var.incident_mode))
+    },
+    var.extra_tags
+  )
+
+  incident_targets = jsondecode(file("${path.module}/configs/incident/targets.json"))
+  incident_assets  = jsondecode(file("${path.module}/configs/incident/assets.json"))
+  incident_policy  = jsondecode(file("${path.module}/configs/incident/policy.json"))
+  incident_flows   = csvdecode(file("${path.module}/configs/incident/flows.csv"))
+
+  incident_flows_normalized = {
+    for flow in local.incident_flows :
+    flow.id => {
+      id              = trimspace(flow.id)
+      tier            = lower(trimspace(flow.tier))
+      direction       = lower(trimspace(flow.direction))
+      protocol        = lower(trimspace(flow.protocol))
+      target          = trimspace(flow.target)
+      target_resolved = lookup(local.incident_targets, trimspace(flow.target), trimspace(flow.target))
+      mode            = lower(trimspace(flow.mode))
+      priority        = tonumber(trimspace(flow.priority))
+      justification   = trimspace(flow.justification)
+      from_port       = tonumber(split("-", replace(trimspace(flow.port), ":", "-"))[0])
+      to_port = tonumber(
+        length(split("-", replace(trimspace(flow.port), ":", "-"))) > 1
+        ? split("-", replace(trimspace(flow.port), ":", "-"))[1]
+        : split("-", replace(trimspace(flow.port), ":", "-"))[0]
+      )
+    }
+  }
+
+  incident_monitoring_cidr = lookup(local.incident_targets, "monitoring", null)
+
+  incident_vpc_id = var.vpc_id != null ? var.vpc_id : aws_vpc.lab_vpc.id
+
+  incident_desired_flows = {
+    for id, flow in local.incident_flows_normalized :
+    id => flow
+    if(
+      local.tags.IncidentMode == "normal" && flow.mode == "normal"
+      ) || (
+      local.tags.IncidentMode == "contain" && (
+        flow.mode == "contain" ||
+        flow.target == "monitoring" ||
+        (local.incident_monitoring_cidr != null && flow.target_resolved == local.incident_monitoring_cidr)
+      )
+      ) || (
+      local.tags.IncidentMode == "recovery" && (
+        flow.mode == "contain" ||
+        flow.mode == "recovery" ||
+        flow.target == "monitoring" ||
+        (local.incident_monitoring_cidr != null && flow.target_resolved == local.incident_monitoring_cidr)
+      )
+    )
+  }
+
+  incident_ingress_flows = {
+    for id, flow in local.incident_desired_flows :
+    id => flow if flow.direction == "in"
+  }
+
+  incident_egress_flows = {
+    for id, flow in local.incident_desired_flows :
+    id => flow if flow.direction == "out"
+  }
+}

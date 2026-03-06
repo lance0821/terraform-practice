@@ -1,0 +1,28 @@
+{
+  "assets": [
+    {
+      "name": "edge-gateway",
+      "tier": "edge",
+      "criticality": "high",
+      "owner": "platform"
+    },
+    {
+      "name": "payments-api",
+      "tier": "app",
+      "criticality": "critical",
+      "owner": "payments"
+    },
+    {
+      "name": "orders-api",
+      "tier": "app",
+      "criticality": "high",
+      "owner": "commerce"
+    },
+    {
+      "name": "payments-db",
+      "tier": "data",
+      "criticality": "critical",
+      "owner": "payments"
+    }
+  ]
+}

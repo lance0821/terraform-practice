@@ -1,98 +1,71 @@
+// id,tier,direction,protocol,target,port,mode,priority,justification
 locals {
-  tags = merge(
-    {
-      Project     = var.project_name
-      Environment = var.environment
-      ManagedBy   = "Terraform"
-    },
-    var.extra_tags
-  )
+  csv_flow_data    = csvdecode(file("${path.module}/configs/incident/flows.csv"))
+  json_target_data = jsondecode(file("${path.module}/configs/incident/targets.json"))
 
-  migration_targets = jsondecode(file("${path.module}/configs/migration/targets.json"))
-  migration_csv_files = {
-    edge = "${path.module}/configs/migration/sg-edge.csv"
-    app  = "${path.module}/configs/migration/sg-app.csv"
-    data = "${path.module}/configs/migration/sg-data.csv"
-  }
+  flows_sanitized = { for flow in local.csv_flow_data : flow.id => {
+    "id"            = trimspace(flow.id),
+    "tier"          = trimspace(flow.tier),
+    "direction"     = trimspace(flow.direction),
+    "protocol"      = trimspace(flow.protocol),
+    "target"        = trimspace(flow.target),
+    "port_raw"      = [for port in split("-", trimspace(flow.port)) : tonumber(port)],
+    "mode"          = trimspace(flow.mode),
+    "priority"      = tonumber(trimspace(flow.priority)),
+    "justification" = trimspace(flow.justification)
+  } }
 
-  migration_csv_data_by_domain = {
-    for domain, file_path in local.migration_csv_files :
-    domain => csvdecode(file(file_path))
-  }
+  flows_with_targets = { for id, host in local.flows_sanitized : id => merge(host, {
+    "target" = can(cidrhost(host.target, 0)) ? host.target : lookup(local.json_target_data, host.target, host.target),
+  }) }
 
-  migration_rules_parsed_by_domain = {
-    for domain, rules in local.migration_csv_data_by_domain :
-    domain => {
-      for idx, rule in rules :
-      format(
-        "%s-%s-%s-%s-%s-%03d",
-        lower(replace(rule.name, "_", "-")),
-        lower(rule.direction),
-        lower(rule.protocol),
-        lower(replace(rule.cidr_block, "/", "-")),
-        replace(trimspace(rule.port), ":", "-"),
-        idx
-      ) => merge(rule, {
-        cidr_resolved   = lookup(local.migration_targets, trimspace(rule.cidr_block), trimspace(rule.cidr_block))
-        port_normalized = replace(trimspace(rule.port), ":", "-")
-        from_port = lower(rule.protocol) == "-1" ? 0 : tonumber(
-          split("-", replace(trimspace(rule.port), ":", "-"))[0]
-        )
-        to_port = lower(rule.protocol) == "-1" ? 0 : tonumber(
-          length(split("-", replace(trimspace(rule.port), ":", "-"))) > 1
-          ? split("-", replace(trimspace(rule.port), ":", "-"))[1]
-          : split("-", replace(trimspace(rule.port), ":", "-"))[0]
-        )
-      })
+  flows_with_ports = { for id, host in local.flows_with_targets : id => merge(
+    { for k, v in host : k => v if k != "port_raw" }, {
+      from_port = host.port_raw[0],
+      to_port   = try(host.port_raw[1], host.port_raw[0])
     }
-  }
+  ) }
 
-  migration_ingress_rules_by_domain = {
-    for domain, parsed_rules in local.migration_rules_parsed_by_domain :
-    domain => {
-      for key, rule in parsed_rules :
-      key => rule
-      if lower(rule.direction) == "in"
-    }
-  }
-
-  migration_egress_rules_by_domain = {
-    for domain, parsed_rules in local.migration_rules_parsed_by_domain :
-    domain => {
-      for key, rule in parsed_rules :
-      key => rule
-      if lower(rule.direction) == "out"
-    }
-  }
-
-  migration_ingress_rules = merge([
-    for domain, rules in local.migration_ingress_rules_by_domain : {
-      for key, rule in rules :
-      "${domain}/${key}" => merge(rule, { domain = domain })
-    }
-  ]...)
-
-  migration_egress_rules = merge([
-    for domain, rules in local.migration_egress_rules_by_domain : {
-      for key, rule in rules :
-      "${domain}/${key}" => merge(rule, { domain = domain })
-    }
-  ]...)
-
-  unresolved_cidr_targets = sort(distinct(flatten([
-    for domain, rules in local.migration_rules_parsed_by_domain : [
-      for rule in values(rules) : "${domain}:${rule.cidr_block}"
-      if !can(cidrhost(rule.cidr_resolved, 0))
-    ]
-  ])))
-
-  migration_rule_counts_by_domain = {
-    for domain, _ in local.migration_csv_files :
-    domain => {
-      ingress = length(local.migration_ingress_rules_by_domain[domain])
-      egress  = length(local.migration_egress_rules_by_domain[domain])
-      total   = length(local.migration_rules_parsed_by_domain[domain])
-    }
-  }
+  incident_tiers         = toset([for flow in local.flows_with_ports : flow.tier])
+  incident_ingress_flows = { for id, flow in local.flows_with_ports : "${id}-ingress" => flow if flow.direction == "in" }
+  incident_egress_flows  = { for id, flow in local.flows_with_ports : "${id}-egress" => flow if flow.direction == "out" }
 }
 
+
+
+
+# locals {
+#     csv_flow_data = csvdecode(file("${path.module}/configs/incident/flows.csv"))
+#     json_policy_data = jsondecode(file("${path.module}/configs/incident/policy.json"))
+#     json_assets_data = jsondecode(file("${path.module}/configs/incident/assets.json"))
+#     json_targets_data = jsondecode(file("${path.module}/configs/incident/targets.json"))
+
+#     // id,tier,direction,protocol,target,port,mode,priority,justification
+#     flows_sanitized = {for flow in local.csv_flow_data: flow.id => {
+#         "id" = trimspace(flow.id),
+#         "tier" = trimspace(flow.tier),
+#         "direction" = trimspace(flow.direction),
+#         "protocol" = trimspace(flow.protocol),
+#         "target" = trimspace(flow.target),
+#         "port_raw" = [for p in split("-", trimspace(flow.port)) : tonumber(p)],
+#         "mode" = trimspace(flow.mode),
+#         "priority" = trimspace(flow.priority),
+#         "justification" = trimspace(flow.justification),
+#     }}
+
+#     flows_with_targets = {for id, host in local.flows_sanitized : id => merge(host, {
+#         "target" = can(cidrhost(host.target, 0)) ? host.target : lookup(local.json_targets_data, host.target, host.target),
+#     })}
+
+#     flows_without_port_raw = {for id, host in local.flows_with_targets : id => {
+#         for key, value in host : key => value if key != "port_raw"
+#     }}
+
+#     flows_with_ports = {for id, host in local.flows_with_targets : id => merge(local.flows_without_port_raw[id], {
+#         "from_port" = host.port_raw[0],
+#         "to_port" = try(host.port_raw[1], host.port_raw[0]),
+#     })}
+
+#     ingress_flow = {for id, host in local.flows_with_ports : "${id}-ingress" => host if host.direction == "in"}
+#     egress_flow = {for id, host in local.flows_with_ports : "${id}-egress" => host if host.direction == "out"}
+# }

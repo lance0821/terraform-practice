@@ -1,0 +1,35 @@
+output "incident_mode" {
+  description = "Active incident mode used for flow selection."
+  value       = local.tags.IncidentMode
+}
+
+output "incident_flow_counts_by_mode" {
+  description = "Total flow rows available by mode from configs/incident/flows.csv."
+  value = {
+    normal   = length([for flow in values(local.incident_flows_normalized) : flow.id if flow.mode == "normal"])
+    contain  = length([for flow in values(local.incident_flows_normalized) : flow.id if flow.mode == "contain"])
+    recovery = length([for flow in values(local.incident_flows_normalized) : flow.id if flow.mode == "recovery"])
+  }
+}
+
+output "incident_active_flow_counts" {
+  description = "Selected flow counts for the active incident mode."
+  value = {
+    total   = length(local.incident_desired_flows)
+    ingress = length(local.incident_ingress_flows)
+    egress  = length(local.incident_egress_flows)
+  }
+}
+
+output "incident_active_high_priority_flows" {
+  description = "Flow IDs with priority <= 1 active in the current mode."
+  value = [
+    for id, flow in local.incident_desired_flows :
+    id if flow.priority <= 1
+  ]
+}
+
+output "incident_security_group_ids" {
+  description = "Security group IDs by incident tier."
+  value       = { for tier, sg in aws_security_group.incident_tier : tier => sg.id }
+}

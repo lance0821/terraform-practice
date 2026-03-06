@@ -1,0 +1,61 @@
+check "incident_flow_enum_values" {
+  assert {
+    condition = alltrue([
+      for flow in values(local.incident_flows_normalized) :
+      contains(["edge", "app", "data"], flow.tier) &&
+      contains(["in", "out"], flow.direction) &&
+      contains(["normal", "contain", "recovery"], flow.mode)
+    ])
+    error_message = "Each row in configs/incident/flows.csv must use supported tier, direction, and mode values."
+  }
+}
+
+check "incident_targets_resolve_to_cidr" {
+  assert {
+    condition = alltrue([
+      for flow in values(local.incident_flows_normalized) :
+      can(cidrhost(flow.target_resolved, 0))
+    ])
+    error_message = "One or more incident flow targets are not valid CIDRs after target map resolution."
+  }
+}
+
+resource "aws_security_group" "incident_tier" {
+  for_each = local.incident_tiers
+
+  name_prefix = "${var.project_name}-${var.environment}-incident-${each.key}-"
+  description = "Incident containment SG for ${each.key} tier"
+  vpc_id      = local.incident_vpc_id
+
+  tags = merge(local.tags, {
+    Name = "${var.project_name}-${var.environment}-incident-${each.key}"
+    Tier = each.key
+  })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "incident" {
+  for_each = local.incident_ingress_flows
+
+  security_group_id = aws_security_group.incident_tier[each.value.tier].id
+  description       = "${each.value.id}: ${each.value.justification}"
+  cidr_ipv4         = each.value.target_resolved
+  ip_protocol       = each.value.protocol
+  from_port         = each.value.from_port
+  to_port           = each.value.to_port
+
+  # TODO: Add lifecycle/precondition checks here if you want policy enforcement
+  # colocated with resources instead of only top-level `check` blocks.
+}
+
+resource "aws_vpc_security_group_egress_rule" "incident" {
+  for_each = local.incident_egress_flows
+
+  security_group_id = aws_security_group.incident_tier[each.value.tier].id
+  description       = "${each.value.id}: ${each.value.justification}"
+  cidr_ipv4         = each.value.target_resolved
+  ip_protocol       = each.value.protocol
+  from_port         = each.value.from_port
+  to_port           = each.value.to_port
+
+  # TODO: Add lifecycle/precondition checks here if desired.
+}
