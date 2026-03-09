@@ -1,6 +1,0 @@
-{
-  "tiers_blocked_from_public_ingress": ["app", "data"],
-  "public_ingress_ports_allowed": [443],
-  "containment_required_targets": ["soc-vpn", "forensics-jump", "monitoring"],
-  "approved_recovery_targets": ["monitoring", "patch-repo", "ticketing-api", "corp-vpn"]
-}

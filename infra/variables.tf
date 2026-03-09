@@ -44,13 +44,3 @@ variable "vpc_id" {
   default     = null
   nullable    = true
 }
-
-variable "incident_mode" {
-  type        = string
-  description = "Rule mode selector: normal | contain | recovery"
-  default     = "normal"
-  validation {
-    condition     = contains(["normal", "contain", "recovery"], lower(trimspace(var.incident_mode)))
-    error_message = "incident_mode must be one of normal, contain, or recovery."
-  }
-}

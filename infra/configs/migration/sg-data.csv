@@ -1,6 +1,0 @@
-name,direction,protocol,cidr_block,port
-db-from-app,in,tcp,payments-api,5432
-db-from-bastion,in,tcp,bastion,5432
-db-from-vpn,in,tcp,corp-vpn,5432
-db-to-monitoring,out,tcp,monitoring,9100
-db-to-backup,out,tcp,10.80.0.0/16,443
